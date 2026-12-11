@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SentinelAI Dashboard</title>
+  <link rel="stylesheet" href="/dashboard/style.css">
+  <script src="/dashboard/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1><span class="logo"></span>SentinelAI</h1>
+    <div id="status" class="status" role="status">Loading...</div>
+    <form method="post" action="/logout"><button>Sign out</button></form>
+  </header>
+  <nav class="tabs"><a href="#overview">Overview</a><a href="#alerts">Hunt alerts</a><a href="#incidents">Respond</a><a href="#behaviour">Behaviour (ML)</a><a href="#scanner">Web scanner</a><a href="#purple">Purple team</a><a href="#story">Storyline</a></nav>
+<main>
+<div class="tab" data-tab="overview"><div class="toolbar"><button id="simulate">Simulate an attack</button><span>Safe: creates test events only</span></div><section id="hero" class="hero">
+      <div class="radar">
+        <div class="sweep"></div>
+        <svg viewBox="0 0 340 340" aria-label="Threat radar: riskier sources sit nearer the centre">
+          <circle cx="170" cy="170" r="50"/><circle cx="170" cy="170" r="100"/><circle cx="170" cy="170" r="150"/>
+          <path d="M20 170H320M170 20V320"/><g id="blips"></g>
+        </svg>
+      </div>
+      <div>
+        <h2 id="headline">Scanning</h2>
+        <p id="subline">Riskier sources sit closer to the centre.</p>
+        <div id="cards" class="cards" aria-label="Summary"></div>
+      </div>
+    </section><section class="panel"><h2>ATT&amp;CK techniques seen</h2><div id="attack" class="tiles"></div></section><div class="split">
+      <section class="panel"><h2>Alerts by risk level</h2><div id="risk-bars" class="bars"></div></section>
+      <section class="panel"><h2>Highest-risk alerts</h2>
+        <table><thead><tr><th>ID</th><th>Title</th><th>Entity</th><th>Risk</th><th>Score</th></tr></thead><tbody id="top-risks"></tbody></table>
+      </section>
+    </div></div>
+<div class="tab" data-tab="alerts"><section class="panel"><h2>Recent alerts</h2>
+      <input id="search" type="search" placeholder="Filter by IP, title, risk or technique" aria-label="Filter alerts">
+      <table><thead><tr><th>ID</th><th>Severity</th><th>Title</th><th>Entity</th><th>Risk</th><th>ATT&amp;CK</th><th>Threat intel</th><th>Created</th></tr></thead><tbody id="alerts-body"></tbody></table>
+    </section></div>
+<div class="tab" data-tab="incidents"><section class="panel"><h2>Incidents</h2>
+      <table><thead><tr><th>ID</th><th>Title</th><th>Status</th><th>Severity</th><th>Assignee</th><th>Alerts</th><th>Updated</th></tr></thead><tbody id="incidents-body"></tbody></table>
+    </section><section class="panel" id="case"><p>Select an incident to see its playbook and audit trail.</p></section></div>
+<div class="tab" data-tab="behaviour"><section class="panel"><h2>Machine learning: unusual login sources</h2>
+      <table><thead><tr><th>Source IP</th><th>Anomaly score</th><th>Verdict</th><th>Why</th></tr></thead><tbody id="ml-body"></tbody></table>
+    </section></div>
+<div class="tab" data-tab="scanner"><section class="panel"><h2>Website security scanner</h2>
+      <form id="scan-form" class="scan"><input id="scan-url" placeholder="example.com" aria-label="Website address" required><button>Scan website</button></form>
+      <p>Checks encryption, headers and cookies. Scan only sites you own or may test.</p>
+      <div id="scan-result" aria-live="polite"></div>
+    </section></div>
+<div class="tab" data-tab="purple"><section class="panel"><h2>Detection effectiveness</h2>
+<form id="eval-form" class="toolbar">Brute-force threshold <input id="eval-threshold" type="number" min="2" max="50" value="5">
+Window (seconds) <input id="eval-window" type="number" min="60" max="3600" value="300">
+<label><input id="eval-ml" type="checkbox" checked> Add ML</label><button>Compare with current rules</button><button type="button" id="tune-test">Test on my history</button><button type="button" id="tune-approve">Approve as new version</button></form><div id="tune-result" aria-live="polite"></div><div id="versions"></div>
+<p>Synthetic scenarios run in memory. They do not predict real-world accuracy.</p><div id="eval-result" aria-live="polite"></div></section><section class="panel"><h2>Analyst feedback by rule</h2><div id="feedback-result">No verdicts yet.</div></section></div>
+<div class="tab" data-tab="story"><section class="panel"><h2>Relationship graph</h2>
+<p>Columns: IP addresses, users, devices. Solid lines were observed; dashed lines are inferred. Select a circle.</p>
+<svg id="graph" viewBox="0 0 900 480" aria-label="Entity relationship graph"></svg></section>
+<section class="panel" id="story-detail"><p>Select an entity to see its storyline.</p></section></div>
+</main>
+  <dialog id="detail"><h2></h2><div id="evidence"></div><details><summary>Raw data</summary><pre></pre></details><button id="explain-btn" type="button">Explain this alert</button><p id="explanation" aria-live="polite"></p><form method="dialog"><button>Close</button></form></dialog>
+</body>
+</html>

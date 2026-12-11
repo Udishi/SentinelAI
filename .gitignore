@@ -1,0 +1,53 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+build/
+coverage/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temporary files
+*.log
+tmp/
+temp/
+
+# Databases and local data
+*.db
+*.sqlite
+*.sqlite3
+
+# ML generated files
+*.joblib
+*.pkl
+*.h5
+
+# Testing
+.playwright/
+test-results/__pycache__/
+*.pyc
+*.db
+.venv/
+.env
+SPEC.md
+users.json
