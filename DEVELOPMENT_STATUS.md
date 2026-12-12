@@ -46,3 +46,26 @@ Unit tests: 109 passed (Linux, Python 3.12).
 ## Milestone 3
 Done: IP/user/device graph, storylines with event IDs and ATT&CK order, two inference rules, analyst confirm/reject.
 Not done: domain, incident and event nodes. Graph shows up to 10 entities per column from the latest 2000 events.
+
+## Website Guardian, milestones 1-3
+Done: plan, schema, asset registration, domain validation, file-based ownership verification (expires in 30 days,
+10 attempts per hour), organisation isolation, roles, monitoring switch (saved only).
+Verified against live sites: no. Verification is tested with mocked responses.
+Not started: milestones 4-9 (see docs/WEBSITE_GUARDIAN_PLAN.md).
+Also fixed: storyline no longer merges different commands; empty graph now says why.
+
+## Dashboard redesign, milestone 1
+Done: shell, sidebar, top bar, graph page with zoom, pan, drag, search, type and severity filters and a details panel.
+Not done: charts library trends, table sorting and pagination, confirmation dialogs on all actions, Guardian health on Overview,
+AI Investigation, Monitoring History and Settings pages (marked "Not available yet"), certificate and DNS nodes.
+Reference screenshot was not received; the layout follows the written brief.
+Known issue: Cytoscape tries to apply one inline style that the strict Content-Security-Policy blocks (a browser console warning).
+The graph works in headless Chromium; other browsers are untested.
+Tests after this milestone: 120 passed (Linux, Python 3.12). Browser checks: login, all 11 pages, graph, node panel, search, filter, collapse, 800 px width.
+
+## AI Investigation and Monitoring History
+Done: manual scans of verified websites with stored results, history page with score trend and scan detail;
+incident investigation with five suggested questions answered offline from stored evidence, optional AI provider for
+free text (validated: unknown IDs, guilt wording and invented IPs are dropped), saved conversation, helpful/not helpful rating.
+Fixed: Explain button crashed when an AI provider was configured (it now uses from_env).
+Not done: scheduled scans, retries, cancellation, findings lifecycle, drift. AI answers were tested with a fake provider only.

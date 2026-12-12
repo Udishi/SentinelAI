@@ -66,7 +66,7 @@ def storyline(storage, entity):
             continue
         found = sorted(techniques.get(e["id"], []))
         progression += [t for t in found if t not in progression]
-        same = (e["event_type"], e.get("src_ip"), e.get("user"))
+        same = (e["event_type"], e.get("src_ip"), e.get("user"), e.get("message", ""))
         if steps and steps[-1]["same"] == same:
             step = steps[-1]
             step["count"] += 1

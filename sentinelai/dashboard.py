@@ -24,6 +24,11 @@ STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/dashboard/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/dashboard/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/dashboard/graph.js": ("graph.js", "application/javascript; charset=utf-8"),
+    "/dashboard/cytoscape.min.js": ("cytoscape.min.js", "application/javascript; charset=utf-8"),
+    "/dashboard/icons.svg": ("icons.svg", "image/svg+xml"),
+    "/dashboard/inter-400.woff2": ("inter-400.woff2", "font/woff2"),
+    "/dashboard/inter-600.woff2": ("inter-600.woff2", "font/woff2"),
 }
 
 CSP = (

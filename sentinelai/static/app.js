@@ -305,7 +305,7 @@ function showTab() {
   const tabs = [...document.querySelectorAll(".tab")];
   const wanted = tabs.some((t) => t.dataset.tab === location.hash.slice(1)) ? location.hash.slice(1) : "overview";
   for (const t of tabs) t.hidden = t.dataset.tab !== wanted;
-  for (const a of document.querySelectorAll(".tabs a")) a.classList.toggle("active", a.hash === "#" + wanted);
+  for (const a of document.querySelectorAll(".nav a")) a.classList.toggle("active", a.hash === "#" + wanted);
 }
 window.addEventListener("hashchange", showTab);
 showTab();
@@ -506,64 +506,229 @@ document.getElementById("tune-test").addEventListener("click", () => tune(false)
 document.getElementById("tune-approve").addEventListener("click", () => tune(true));
 showRules(true).catch((err) => toast("Could not load rules: " + err.message));
 
-async function showGraph() {
-  const data = await getJSON("/api/graph");
-  const columns = { ip: 130, user: 450, device: 770 };
-  const place = new Map();
-  for (const [kind, x] of Object.entries(columns)) {
-    const list = data.nodes.filter((n) => n.id.startsWith(kind + ":")).slice(0, 10);
-    list.forEach((n, i) => place.set(n.id, { x: x, y: ((i + 1) * 480) / (list.length + 1), count: n.count }));
+
+async function guardianAct(body) {
+  try {
+    await post("/api/guardian", body);
+    toast("Done");
+  } catch (err) {
+    toast(err.message);
   }
-  const shapes = [];
-  for (const e of data.edges) {
-    const a = place.get(e.from), b = place.get(e.to);
-    if (!a || !b) continue;
-    const style = "edge " + e.kind + (e.review ? " " + e.review : "");
-    const d = a.x === b.x ? "M" + a.x + " " + a.y + "Q" + (a.x - 110) + " " + (a.y + b.y) / 2 + " " + b.x + " " + b.y
-      : "M" + a.x + " " + a.y + "L" + b.x + " " + b.y;
-    shapes.push(svg("path", { d: d, class: style }));
-  }
-  for (const [id, p] of place) {
-    const dot = svg("circle", { cx: p.x, cy: p.y, r: 14, class: "node " + id.split(":")[0], tabindex: 0 });
-    dot.addEventListener("click", () => showStory(id, data.edges));
-    dot.addEventListener("keydown", (e) => { if (e.key === "Enter") showStory(id, data.edges); });
-    shapes.push(dot, svg("text", { x: p.x, y: p.y - 22 }, id.slice(id.indexOf(":") + 1, id.indexOf(":") + 25) + " (" + p.count + ")"));
-  }
-  document.getElementById("graph").replaceChildren(...shapes);
+  await showGuardian();
 }
 
-async function showStory(entity, edges) {
+async function showGuardian() {
+  const list = document.getElementById("guardian-list");
   try {
-    const s = await getJSON("/api/story?entity=" + encodeURIComponent(entity));
-    const links = edges.filter((e) => e.from === entity || e.to === entity).map((e) => {
-      const line = el("div", "toolbar", e.kind.toUpperCase() + ": " + e.from + " " + e.label + " " + e.to +
-        " | events " + e.events.join(", ") + (e.review ? " | " + e.review : ""));
-      for (const [verdict, label] of [["confirmed", "Confirm"], ["rejected", "Reject"]]) {
-        const b = el("button", "", label);
-        b.addEventListener("click", async () => {
+    const data = await getJSON("/api/guardian/assets");
+    if (!data.assets.length) {
+      list.replaceChildren(el("p", "", "No websites yet. Add one you own."));
+      return;
+    }
+    list.replaceChildren(...data.assets.map((a) => {
+      const box = el("div", "asset");
+      const actions = el("div", "toolbar");
+      box.append(el("h2", "", a.domain + " (" + a.verification_status + ")"));
+      if (a.verification_status !== "verified") {
+        box.append(el("p", "", "To prove ownership, publish a file at " + a.verification.url + " containing exactly:"),
+          el("pre", "", a.verification.content));
+        const verify = el("button", "", "Verify ownership");
+        verify.addEventListener("click", () => guardianAct({ action: "verify", id: a.id }));
+        actions.append(verify);
+      }
+      const monitor = el("button", "", a.monitoring_enabled ? "Pause monitoring" : "Enable monitoring");
+      monitor.disabled = a.verification_status !== "verified";
+      monitor.addEventListener("click", () => guardianAct({ action: "monitoring", id: a.id, enabled: !a.monitoring_enabled, minutes: a.scan_frequency_minutes }));
+      if (a.verification_status === "verified") {
+        const scanNow = el("button", "", "Scan now");
+        scanNow.addEventListener("click", async () => {
+          scanNow.disabled = true;
           try {
-            await post("/api/review", { key: e.key, verdict: verdict });
-            e.review = verdict;
-            await showGraph();
-            await showStory(entity, edges);
+            const r = await post("/api/guardian", { action: "scan", id: a.id });
+            toast(r.status === "completed" ? "Scan finished: score " + r.score + " (" + r.grade + ")" : "Scan failed: " + r.error);
           } catch (err) {
             toast(err.message);
           }
+          scanNow.disabled = false;
         });
-        line.append(b);
+        actions.append(scanNow);
       }
-      return line;
-    });
-    document.getElementById("story-detail").replaceChildren(
-      el("h2", "", "Storyline for " + entity),
-      el("p", "", "Possible progression (inferred from order): " + (s.progression.join(" \u2192 ") || "no techniques detected")),
-      table(["Time", "What happened", "Detail", "ATT&CK", "Event IDs"], s.steps.map((t) =>
-        [t.at.slice(0, 19), t.count + " \u00d7 " + t.type, t.message, t.techniques.join(", ") || "-", t.events.join(", ")])),
-      el("h2", "", "Relationships"), ...links);
+      actions.append(monitor);
+      box.append(actions);
+      return box;
+    }));
   } catch (err) {
-    toast("Could not load storyline: " + err.message);
+    list.replaceChildren(el("p", "", "Could not load websites: " + err.message));
   }
 }
-const loadGraph = () => { if (location.hash === "#story") showGraph().catch((err) => toast(err.message)); };
-window.addEventListener("hashchange", loadGraph);
-loadGraph();
+
+document.getElementById("guardian-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await guardianAct({ action: "register", domain: document.getElementById("guardian-domain").value, name: document.getElementById("guardian-name").value });
+  document.getElementById("guardian-domain").value = "";
+});
+window.addEventListener("hashchange", () => { if (location.hash === "#guardian") showGuardian(); });
+if (location.hash === "#guardian") showGuardian();
+
+// Shell: sidebar, global search, notifications, user, assets and reports pages
+try { if (localStorage.getItem("sidebar") === "1") document.body.classList.add("collapsed"); } catch (e) { /* storage may be unavailable */ }
+document.getElementById("collapse").addEventListener("click", () => {
+  const collapsed = document.body.classList.toggle("collapsed");
+  try { localStorage.setItem("sidebar", collapsed ? "1" : "0"); } catch (e) { /* ignore */ }
+});
+getJSON("/api/me").then((m) => { document.getElementById("user").textContent = m.username; }).catch(() => {});
+document.getElementById("global-search").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  document.getElementById("search").value = event.target.value;
+  document.getElementById("cy-search").value = event.target.value;
+  showAlerts();
+  graphSearch();
+  location.hash = "#graph";
+});
+function updateBell() {
+  const n = allAlerts.filter((a) => ["high", "critical"].includes(a.triage.risk_level)).length;
+  const dot = document.getElementById("bell-count");
+  dot.hidden = !n;
+  dot.textContent = n > 99 ? "99+" : String(n);
+}
+setInterval(updateBell, 3000);
+document.getElementById("bell").addEventListener("click", () => {
+  document.getElementById("search").value = allAlerts.some((a) => a.triage.risk_level === "critical") ? "critical" : "high";
+  showAlerts();
+  location.hash = "#findings";
+});
+
+async function showAssets() {
+  try {
+    const [g, sites] = await Promise.all([getJSON("/api/graph"), getJSON("/api/guardian/assets").catch(() => ({ assets: [] }))]);
+    const rows = sites.assets.map((a) => ["Website", a.domain, "-", a.verification_status + (a.monitoring_enabled ? ", monitored" : "")])
+      .concat(g.nodes.map((n) => [n.id.split(":")[0], n.id.slice(n.id.indexOf(":") + 1), n.count, "-"]));
+    const body = document.getElementById("assets-body");
+    body.replaceChildren(...(rows.length ? rows.map((r) => { const tr = el("tr"); tr.append(...r.map((c) => el("td", "", c))); return tr; }) : [el("tr")]));
+    if (!rows.length) body.firstChild.append(el("td", "empty", "No assets yet. Simulate an attack or add a website."));
+  } catch (err) {
+    toast("Could not load assets: " + err.message);
+  }
+}
+async function showReports() {
+  const box = document.getElementById("reports-list");
+  try {
+    const data = await getJSON("/api/incidents?limit=50");
+    box.replaceChildren(...(data.incidents.length ? data.incidents.map((i) => {
+      const link = el("a", "", "Incident " + i.id + ": " + i.title + " (" + i.status + ")");
+      link.href = "/api/incidents/" + i.id + "/report?format=markdown";
+      link.target = "_blank";
+      link.rel = "noopener";
+      const line = el("p");
+      line.append(link);
+      return line;
+    }) : [el("p", "empty", "No incidents yet.")]));
+  } catch (err) {
+    box.replaceChildren(el("p", "", "Could not load reports: " + err.message));
+  }
+}
+const pageLoaders = { "#assets": showAssets, "#reports": showReports, "#history": showHistory, "#ai": loadAI };
+window.addEventListener("hashchange", () => { (pageLoaders[location.hash] || (() => {}))(); });
+(pageLoaders[location.hash] || (() => {}))();
+
+// Monitoring history
+async function showHistory() {
+  try {
+    const { runs } = await getJSON("/api/guardian/history");
+    const done = runs.filter((r) => r.status === "completed");
+    document.getElementById("history-summary").replaceChildren(...[["Scans", runs.length], ["Completed", done.length], ["Failed", runs.length - done.length],
+      ["Websites", new Set(runs.map((r) => r.domain)).size]].map(([label, value]) => { const c = el("div", "card"); c.append(el("div", "card-value", value), el("div", "card-label", label)); return c; }));
+    const trend = document.getElementById("history-trend");
+    const domains = [...new Set(done.map((r) => r.domain))];
+    if (done.length < 2) trend.replaceChildren(el("p", "empty", "The score trend appears after two completed scans."));
+    else {
+      const colors = ["#55C7F5", "#35C98A", "#F4B942", "#F05C69"];
+      const lines = [svg("path", { d: "M30 10V130H590", fill: "none", stroke: "#2A3750" })];
+      domains.forEach((domain, k) => {
+        const mine = done.filter((r) => r.domain === domain).reverse();
+        const points = mine.map((r, i) => (30 + (i * 560) / Math.max(1, mine.length - 1)) + "," + (130 - r.score * 1.2)).join(" ");
+        lines.push(svg("polyline", { points: points, fill: "none", stroke: colors[k % 4], "stroke-width": 2 }), svg("text", { x: 36, y: 24 + k * 14, fill: colors[k % 4], "font-size": 11 }, domain));
+      });
+      const chart = svg("svg", { viewBox: "0 0 600 140", role: "img", "aria-label": "Security score over time, 0 to 100" });
+      chart.append(...lines);
+      trend.replaceChildren(chart);
+    }
+    const body = document.getElementById("history-body");
+    body.replaceChildren(...(runs.length ? runs.map((r) => {
+      const tr = el("tr");
+      tr.tabIndex = 0;
+      tr.append(...[r.started_at.slice(0, 19), r.domain, r.status + (r.error ? ": " + r.error : ""), r.score === null ? "-" : r.score + " (" + r.grade + ")", r.findings === null ? "-" : r.findings, r.seconds].map((c) => el("td", "", c)));
+      tr.addEventListener("click", () => showRun(r.id));
+      return tr;
+    }) : [el("tr")]));
+    if (!runs.length) body.firstChild.append(el("td", "empty", "No scans yet. Verify a website, then click Scan now."));
+  } catch (err) {
+    toast("Could not load history: " + err.message);
+  }
+}
+async function showRun(id) {
+  const box = document.getElementById("history-detail");
+  try {
+    const r = await getJSON("/api/guardian/run?id=" + Number(id));
+    const e = (r.result && r.result.encryption) || {};
+    box.replaceChildren(el("h2", "", "Scan " + r.id + ": " + r.domain), el("p", "", r.result ? "Encryption: " + (e.protocol || "none") + ", certificate days left: " + (e.days_left ?? "-") : "The scan failed: " + r.error),
+      ...(r.result ? r.result.findings : []).map((f) => { const d = el("details"); d.append(el("summary", "", f.title + " (" + f.level + ")"), el("p", "", f.why), el("pre", "", "Fix: " + f.fix)); return d; }));
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+// AI investigation
+const AI_QUESTIONS = ["What happened?", "Which entities are involved?", "Which ATT&CK techniques were seen?", "What should I do first?", "What evidence is missing?"];
+async function loadAI() {
+  const select = document.getElementById("ai-incident");
+  try {
+    const data = await getJSON("/api/incidents?limit=50");
+    const keep = select.value;
+    select.replaceChildren(...data.incidents.map((i) => { const o = el("option", "", "Incident " + i.id + ": " + i.title + " (" + i.status + ")"); o.value = i.id; return o; }));
+    if (keep) select.value = keep;
+    if (!data.incidents.length) document.getElementById("ai-thread").replaceChildren(el("p", "empty", "No incidents yet. Click Simulate an attack on Overview."));
+    else await loadThread();
+  } catch (err) {
+    toast("Could not load incidents: " + err.message);
+  }
+}
+async function loadThread() {
+  const box = document.getElementById("ai-thread");
+  const { messages } = await getJSON("/api/investigate/history?id=" + Number(document.getElementById("ai-incident").value));
+  box.replaceChildren(...(messages.length ? messages : []).map((m) => {
+    const item = el("div", "claim");
+    item.append(el("strong", "", "You: " + m.question), el("span", "", "  [" + m.mode + "]"));
+    if (m.note) item.append(el("p", "", m.note));
+    for (const c of m.claims) {
+      const line = el("div", "claim");
+      line.append(el("span", "kind kind-" + c.kind, c.kind), el("span", "", c.text));
+      for (const ref of c.evidence) { const chip = el("span", "chip ref", ref); chip.title = m.evidence[ref].at + " " + m.evidence[ref].text; line.append(chip); }
+      item.append(line);
+    }
+    if (Object.keys(m.evidence).length) {
+      const details = el("details");
+      details.append(el("summary", "", "Evidence cited"), ...Object.entries(m.evidence).map(([id, v]) => el("p", "", id + " | " + v.at.slice(0, 19) + " | " + v.text)));
+      item.append(details);
+    }
+    const rating = el("div", "toolbar", m.rating ? "Your rating: " + m.rating.replace("_", " ") : "Was this useful?");
+    for (const [value, label] of [["helpful", "Helpful"], ["not_helpful", "Not helpful"]]) {
+      const b = el("button", "", label);
+      b.addEventListener("click", async () => { try { await post("/api/investigate", { action: "rate", id: m.id, rating: value }); await loadThread(); } catch (err) { toast(err.message); } });
+      rating.append(b);
+    }
+    item.append(rating);
+    return item;
+  }));
+}
+async function askAI(question) {
+  try {
+    await post("/api/investigate", { action: "ask", id: Number(document.getElementById("ai-incident").value), question: question });
+    await loadThread();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+document.getElementById("ai-questions").append(...AI_QUESTIONS.map((q) => { const b = el("button", "chip on", q); b.type = "button"; b.addEventListener("click", () => askAI(q)); return b; }));
+document.getElementById("ai-incident").addEventListener("change", () => loadThread().catch((err) => toast(err.message)));
+document.getElementById("ai-form").addEventListener("submit", async (event) => { event.preventDefault(); await askAI(document.getElementById("ai-input").value); document.getElementById("ai-input").value = ""; });

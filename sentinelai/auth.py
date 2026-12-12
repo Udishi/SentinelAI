@@ -12,6 +12,9 @@ from .explain import IncidentExplainer, OpenAICompatibleClient, TemplateLLM
 from .ml import analyse
 from .soc import respond, simulate
 from .purple import evaluate
+from .guardian import (GuardianError, list_assets, org_for, register_asset, scan_asset, scan_detail, scan_history,
+                       set_monitoring, verify_asset)
+from . import investigate
 from .story import graph, review, storyline
 from .tuning import approve, current_rule, overview, test_change
 from .insights import add_feedback, explain_alert, feedback_summary
@@ -100,7 +103,28 @@ def make_secure_handler(pipeline, auth):
             path = urlparse(self.path).path
             if path == "/login":
                 return self._page(200)
-            if path in ("/health", "/dashboard/style.css") or auth.signed_in(self.headers):
+            if path in ("/health", "/dashboard/style.css", "/dashboard/inter-400.woff2", "/dashboard/inter-600.woff2") or auth.signed_in(self.headers):
+                if path in ("/api/guardian/history", "/api/guardian/run", "/api/investigate/history"):
+                    query = parse_qs(urlparse(self.path).query)
+                    try:
+                        who = auth.user["username"]
+                        number = query.get("id", [""])[0]
+                        if path == "/api/investigate/history":
+                            return self._send(200, {"messages": investigate.history(pipeline.storage, number)})
+                        org = org_for(pipeline.storage, who)
+                        if path == "/api/guardian/run":
+                            return self._send(200, scan_detail(pipeline.storage, org, who, number))
+                        return self._send(200, {"runs": scan_history(pipeline.storage, org, who)})
+                    except (ValueError, TypeError) as exc:
+                        return self._send(400, {"error": str(exc)})
+                if path == "/api/me":
+                    return self._send(200, {"username": auth.user["username"]})
+                if path == "/api/guardian/assets":
+                    try:
+                        who = auth.user["username"]
+                        return self._send(200, {"assets": list_assets(pipeline.storage, org_for(pipeline.storage, who), who)})
+                    except GuardianError as exc:
+                        return self._send(403, {"error": str(exc)})
                 if path == "/api/graph":
                     return self._send(200, graph(pipeline.storage))
                 if path == "/api/story":
@@ -125,7 +149,7 @@ def make_secure_handler(pipeline, auth):
                     found = pipeline.storage.get_alerts([int(wanted)]) if wanted.isdigit() else []
                     if not found:
                         return self._send(404, {"error": "alert not found"})
-                    llm = OpenAICompatibleClient() if os.getenv("SENTINELAI_LLM_API_KEY") else TemplateLLM()
+                    llm = OpenAICompatibleClient.from_env() if os.getenv("SENTINELAI_LLM_API_KEY") else TemplateLLM()
                     return self._send(200, asdict(IncidentExplainer(llm).explain(list(found.values() if isinstance(found, dict) else found)[0])))
                 return super().do_GET()
             if path.startswith("/api/"):
@@ -147,7 +171,7 @@ def make_secure_handler(pipeline, auth):
                     return super().do_POST()
                 self._body()
                 return self._send(401, {"error": "valid X-API-Key required"})
-            if path in ("/api/scan", "/api/simulate", "/api/respond", "/api/evaluate", "/api/feedback", "/api/tune", "/api/review"):
+            if path in ("/api/scan", "/api/simulate", "/api/respond", "/api/evaluate", "/api/feedback", "/api/tune", "/api/review", "/api/guardian", "/api/investigate"):
                 raw = self._body()
                 if not auth.signed_in(self.headers):
                     return self._send(401, {"error": "sign in required"})
@@ -159,6 +183,25 @@ def make_secure_handler(pipeline, auth):
                         return self._send(200, simulate(pipeline))
                     if path == "/api/feedback":
                         return self._send(200, add_feedback(pipeline.storage, data["id"], data["verdict"], auth.user["username"]))
+                    if path == "/api/investigate":
+                        who = auth.user["username"]
+                        if data["action"] == "ask":
+                            return self._send(200, investigate.answer(pipeline, data["id"], data["question"], who))
+                        if data["action"] == "rate":
+                            return self._send(200, investigate.rate(pipeline.storage, data["id"], data["rating"], who))
+                        return self._send(400, {"error": "unknown action"})
+                    if path == "/api/guardian":
+                        who, st = auth.user["username"], pipeline.storage
+                        org, action = org_for(st, who), data["action"]
+                        if action == "register":
+                            return self._send(200, register_asset(st, org, who, data["domain"], str(data.get("name", ""))))
+                        if action == "verify":
+                            return self._send(200, verify_asset(st, org, who, data["id"]))
+                        if action == "scan":
+                            return self._send(200, scan_asset(st, org, who, data["id"]))
+                        if action == "monitoring":
+                            return self._send(200, set_monitoring(st, org, who, data["id"], data["enabled"], data.get("minutes", 1440)))
+                        return self._send(400, {"error": "unknown action"})
                     if path == "/api/review":
                         return self._send(200, review(pipeline.storage, data["key"], data["verdict"], auth.user["username"]))
                     if path == "/api/tune":
